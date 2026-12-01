@@ -6,316 +6,376 @@ using namespace std;
 
 #define T 2
 
-// -------- AVL TREE --------
+// ============ AVL TREE ============
 
-struct ANode
+struct AVLNode
 {
-    int key,height;
-    ANode *left,*right;
+    int key, height;
+    AVLNode *left, *right;
 
-    ANode(int x)
+    AVLNode(int value)
     {
-        key=x;height=1;
-        left=right=NULL;
+        key = value;
+        height = 1;
+        left = right = NULL;
     }
 };
 
-int h(ANode *p){return p?p->height:0;}
-
-void update(ANode *p)
+int getHeight(AVLNode *node)
 {
-    p->height=1+max(h(p->left),h(p->right));
+    return node ? node->height : 0;
 }
 
-ANode *rightRotate(ANode *p)
+void updateHeight(AVLNode *node)
 {
-    ANode *q=p->left;
-    p->left=q->right;
-    q->right=p;
-    update(p);update(q);
-    return q;
+    node->height = 1 + max(getHeight(node->left),
+                          getHeight(node->right));
 }
 
-ANode *leftRotate(ANode *p)
+int getBalanceFactor(AVLNode *node)
 {
-    ANode *q=p->right;
-    p->right=q->left;
-    q->left=p;
-    update(p);update(q);
-    return q;
+    return getHeight(node->left) - getHeight(node->right);
 }
 
-ANode *balance(ANode *p)
+AVLNode *rotateRight(AVLNode *node)
 {
-    if(!p)return NULL;
-    update(p);
-    int b=h(p->left)-h(p->right);
+    AVLNode *newRoot = node->left;
+    node->left = newRoot->right;
+    newRoot->right = node;
 
-    if(b>1)
+    updateHeight(node);
+    updateHeight(newRoot);
+
+    return newRoot;
+}
+
+AVLNode *rotateLeft(AVLNode *node)
+{
+    AVLNode *newRoot = node->right;
+    node->right = newRoot->left;
+    newRoot->left = node;
+
+    updateHeight(node);
+    updateHeight(newRoot);
+
+    return newRoot;
+}
+
+AVLNode *balanceAVLTree(AVLNode *node)
+{
+    if (!node) return NULL;
+
+    updateHeight(node);
+    int balance = getBalanceFactor(node);
+
+    if (balance > 1)
     {
-        if(h(p->left->right)>h(p->left->left))
-            p->left=leftRotate(p->left);
-        return rightRotate(p);
+        if (getBalanceFactor(node->left) < 0)
+            node->left = rotateLeft(node->left);
+
+        return rotateRight(node);
     }
 
-    if(b<-1)
+    if (balance < -1)
     {
-        if(h(p->right->left)>h(p->right->right))
-            p->right=rightRotate(p->right);
-        return leftRotate(p);
+        if (getBalanceFactor(node->right) > 0)
+            node->right = rotateRight(node->right);
+
+        return rotateLeft(node);
     }
 
-    return p;
+    return node;
 }
 
-ANode *insertAVL(ANode *p,int x)
+AVLNode *insertAVL(AVLNode *node, int value)
 {
-    if(!p)return new ANode(x);
+    if (!node) return new AVLNode(value);
 
-    if(x<p->key)p->left=insertAVL(p->left,x);
-    else if(x>p->key)p->right=insertAVL(p->right,x);
-    else return p;
+    if (value < node->key)
+        node->left = insertAVL(node->left, value);
+    else if (value > node->key)
+        node->right = insertAVL(node->right, value);
+    else
+        return node;
 
-    return balance(p);
+    return balanceAVLTree(node);
 }
 
-ANode *deleteAVL(ANode *p,int x)
+AVLNode *deleteAVL(AVLNode *node, int value)
 {
-    if(!p)return NULL;
+    if (!node) return NULL;
 
-    if(x<p->key)p->left=deleteAVL(p->left,x);
-    else if(x>p->key)p->right=deleteAVL(p->right,x);
+    if (value < node->key)
+        node->left = deleteAVL(node->left, value);
+    else if (value > node->key)
+        node->right = deleteAVL(node->right, value);
     else
     {
-        if(!p->left||!p->right)
+        if (!node->left || !node->right)
         {
-            ANode *q=p->left?p->left:p->right;
-            delete p;
-            return q;
+            AVLNode *child = node->left ? node->left : node->right;
+            delete node;
+            return child;
         }
 
-        ANode *q=p->right;
-        while(q->left)q=q->left;
+        AVLNode *successor = node->right;
 
-        p->key=q->key;
-        p->right=deleteAVL(p->right,q->key);
+        while (successor->left)
+            successor = successor->left;
+
+        node->key = successor->key;
+        node->right = deleteAVL(node->right, successor->key);
     }
 
-    return balance(p);
+    return balanceAVLTree(node);
 }
 
-void showAVL(ANode *p)
+void displayAVL(AVLNode *node)
 {
-    if(!p)return;
-    showAVL(p->left);
-    cout<<p->key<<" ";
-    showAVL(p->right);
+    if (!node) return;
+
+    displayAVL(node->left);
+    cout << node->key << " ";
+    displayAVL(node->right);
+}
+
+void freeAVLTree(AVLNode *node)
+{
+    if (!node) return;
+
+    freeAVLTree(node->left);
+    freeAVLTree(node->right);
+    delete node;
 }
 
 
-// -------- B-TREE --------
+// ============ B-TREE ============
 
-struct BNode
+struct BTreeNode
 {
-    vector<int> key;
-    vector<BNode*> child;
-    bool leaf;
+    vector<int> keys;
+    vector<BTreeNode*> children;
+    bool isLeaf;
 
-    BNode(bool l){leaf=l;}
+    BTreeNode(bool leaf)
+    {
+        isLeaf = leaf;
+    }
 };
 
 class BTree
 {
-    BNode *root;
+    BTreeNode *root;
 
-    bool search(BNode *p,int x)
+    bool searchKey(BTreeNode *node, int value)
     {
-        if(!p)return false;
+        if (!node) return false;
 
-        int i=lower_bound(p->key.begin(),p->key.end(),x)
-              -p->key.begin();
+        int i = lower_bound(node->keys.begin(),
+                            node->keys.end(), value)
+                            - node->keys.begin();
 
-        if(i<p->key.size()&&p->key[i]==x)return true;
-        if(p->leaf)return false;
+        if (i < node->keys.size() && node->keys[i] == value)
+            return true;
 
-        return search(p->child[i],x);
+        if (node->isLeaf)
+            return false;
+
+        return searchKey(node->children[i], value);
     }
 
-    void split(BNode *p,int i)
+    void splitChild(BTreeNode *parent, int index)
     {
-        BNode *y=p->child[i],*z=new BNode(y->leaf);
-        int mid=y->key[T-1];
+        BTreeNode *leftNode = parent->children[index];
+        BTreeNode *rightNode = new BTreeNode(leftNode->isLeaf);
 
-        z->key.assign(y->key.begin()+T,y->key.end());
-        y->key.resize(T-1);
+        int middleKey = leftNode->keys[T-1];
 
-        if(!y->leaf)
+        rightNode->keys.assign(leftNode->keys.begin()+T,
+                               leftNode->keys.end());
+
+        leftNode->keys.resize(T-1);
+
+        if (!leftNode->isLeaf)
         {
-            z->child.assign(y->child.begin()+T,y->child.end());
-            y->child.resize(T);
+            rightNode->children.assign(
+                leftNode->children.begin()+T,
+                leftNode->children.end());
+
+            leftNode->children.resize(T);
         }
 
-        p->child.insert(p->child.begin()+i+1,z);
-        p->key.insert(p->key.begin()+i,mid);
+        parent->children.insert(
+            parent->children.begin()+index+1, rightNode);
+
+        parent->keys.insert(
+            parent->keys.begin()+index, middleKey);
     }
 
-    void add(BNode *p,int x)
+    void insertIntoNonFullNode(BTreeNode *node, int value)
     {
-        int i=p->key.size()-1;
+        int i = node->keys.size()-1;
 
-        if(p->leaf)
+        if (node->isLeaf)
         {
-            p->key.insert(
-                lower_bound(p->key.begin(),p->key.end(),x),x
-            );
+            node->keys.insert(
+                lower_bound(node->keys.begin(),
+                            node->keys.end(), value), value);
         }
         else
         {
-            while(i>=0&&x<p->key[i])i--;
+            while (i >= 0 && value < node->keys[i])
+                i--;
+
             i++;
 
-            if(p->child[i]->key.size()==2*T-1)
+            if (node->children[i]->keys.size() == 2*T-1)
             {
-                split(p,i);
-                if(x>p->key[i])i++;
+                splitChild(node, i);
+
+                if (value > node->keys[i])
+                    i++;
             }
 
-            add(p->child[i],x);
+            insertIntoNonFullNode(node->children[i], value);
         }
     }
 
-    void show(BNode *p)
+    void displayBTree(BTreeNode *node)
     {
+        if (!node) return;
+
         int i;
 
-        for(i=0;i<p->key.size();i++)
+        for (i = 0; i < node->keys.size(); i++)
         {
-            if(!p->leaf)show(p->child[i]);
-            cout<<p->key[i]<<" ";
+            if (!node->isLeaf)
+                displayBTree(node->children[i]);
+
+            cout << node->keys[i] << " ";
         }
 
-        if(!p->leaf)show(p->child[i]);
+        if (!node->isLeaf)
+            displayBTree(node->children[i]);
     }
 
-    void clear(BNode *p)
+    void freeBTree(BTreeNode *node)
     {
-        if(!p)return;
+        if (!node) return;
 
-        for(int i=0;i<p->child.size();i++)
-            clear(p->child[i]);
+        for (int i = 0; i < node->children.size(); i++)
+            freeBTree(node->children[i]);
 
-        delete p;
+        delete node;
     }
 
 public:
 
-    BTree(){root=NULL;}
-
-    void insert(int x)
+    BTree()
     {
-        if(search(root,x))return;
+        root = NULL;
+    }
 
-        if(!root)root=new BNode(true);
+    void insert(int value)
+    {
+        if (searchKey(root, value))
+            return;
 
-        if(root->key.size()==2*T-1)
+        if (!root)
+            root = new BTreeNode(true);
+
+        if (root->keys.size() == 2*T-1)
         {
-            BNode *p=new BNode(false);
-            p->child.push_back(root);
-            split(p,0);
-            root=p;
+            BTreeNode *newRoot = new BTreeNode(false);
+
+            newRoot->children.push_back(root);
+            splitChild(newRoot, 0);
+
+            root = newRoot;
         }
 
-        add(root,x);
+        insertIntoNonFullNode(root, value);
+    }
+
+    void search(int value)
+    {
+        if (searchKey(root, value))
+            cout << "Key found";
+        else
+            cout << "Key not found";
     }
 
     void display()
     {
-        if(root)show(root);
+        displayBTree(root);
     }
 
-    ~BTree(){clear(root);}
+    ~BTree()
+    {
+        freeBTree(root);
+    }
 };
 
 
-// -------- MAIN FUNCTION --------
+// ============ MAIN FUNCTION ============
 
 int main()
 {
-    ANode *avl=NULL;
-    BTree bt;
-    int choice,x;
+    AVLNode *avlRoot = NULL;
+    BTree btree;
+
+    int choice, value;
 
     do
     {
-        cout<<"\n\n--- AVL AND B-TREE ---";
-        cout<<"\n1. AVL Insert";
-        cout<<"\n2. AVL Delete";
-        cout<<"\n3. B-Tree Insert";
-        cout<<"\n4. Display AVL";
-        cout<<"\n5. Display B-Tree";
-        cout<<"\n0. Exit";
-        cout<<"\nChoice: ";
-        cin>>choice;
+        cout << "\n\n--- AVL TREE AND B-TREE ---";
+        cout << "\n1. AVL Insert";
+        cout << "\n2. AVL Delete";
+        cout << "\n3. B-Tree Insert";
+        cout << "\n4. B-Tree Search";
+        cout << "\n5. Display AVL";
+        cout << "\n6. Display B-Tree";
+        cout << "\n0. Exit";
+        cout << "\nEnter choice: ";
 
-        if(choice>=1&&choice<=3)
+        cin >> choice;
+
+        if (choice >= 1 && choice <= 4)
         {
-            cout<<"Enter key: ";
-            cin>>x;
+            cout << "Enter value: ";
+            cin >> value;
         }
 
-        if(choice==1)avl=insertAVL(avl,x);
-        else if(choice==2)avl=deleteAVL(avl,x);
-        else if(choice==3)bt.insert(x);
-        else if(choice==4)
-        {
-            cout<<"AVL Tree: ";
-            showAVL(avl);
-        }
-        else if(choice==5)
-        {
-            cout<<"B-Tree: ";
-            bt.display();
-        }
-        else if(choice!=0)
-            cout<<"Invalid choice!";
+        if (choice == 1)
+            avlRoot = insertAVL(avlRoot, value);
 
-    }while(choice!=0);
+        else if (choice == 2)
+            avlRoot = deleteAVL(avlRoot, value);
+
+        else if (choice == 3)
+            btree.insert(value);
+
+        else if (choice == 4)
+            btree.search(value);
+
+        else if (choice == 5)
+        {
+            cout << "AVL Tree: ";
+            displayAVL(avlRoot);
+        }
+
+        else if (choice == 6)
+        {
+            cout << "B-Tree: ";
+            btree.display();
+        }
+
+        else if (choice != 0)
+            cout << "Invalid choice!";
+
+    } while (choice != 0);
+
+    freeAVLTree(avlRoot);
 
     return 0;
 }
-
-
-
-/*
-Output : 
---- AVL AND B-TREE ---
-1. AVL Insert
-2. AVL Delete
-3. B-Tree Insert
-4. Display AVL
-5. Display B-Tree
-0. Exit
-
-Choice: 1
-Enter key: 30
-
-Choice: 1
-Enter key: 20
-
-Choice: 1
-Enter key: 10
-
-Choice: 4
-AVL Tree: 10 20 30
-
-Choice: 3
-Enter key: 40
-
-Choice: 3
-Enter key: 50
-
-Choice: 5
-B-Tree: 40 50
-
-Choice: 0
-*/
